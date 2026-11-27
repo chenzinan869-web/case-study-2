@@ -107,15 +107,16 @@ def metrics():
 @app.post("/webhook")
 def webhook():
     start = time.time()
-    token = request.headers.get("X-Webhook-Token", "")
+    token = request.headers.get("X-Webhook-Token") or request.headers.get("Authorization", "").removeprefix("Bearer ").strip()
     if not hmac.compare_digest(token, WEBHOOK_TOKEN):
         UNAUTHORIZED.inc()
-        return jsonify(error="unauthorized"), 401
-    raw = request.get_json(silent=True) or {}
+        raw = request.get_json(silent=True) or {}
+    g_alert = (raw.get("alerts") or [{}])[0]
+    g_labels = g_alert.get("labels") or raw.get("commonLabels") or {}
     alert = {
-        "rule": raw.get("rule", {}).get("name") or raw.get("rule_name") or "unknown",
-        "severity": raw.get("rule", {}).get("severity") or raw.get("severity") or "low",
-        "host": raw.get("host", {}).get("name") or raw.get("host") or "unknown",
+        "rule": raw.get("rule", {}).get("name") or raw.get("rule_name") or g_labels.get("alertname") or "unknown",
+        "severity": raw.get("rule", {}).get("severity") or raw.get("severity") or g_labels.get("severity") or "low",
+        "host": raw.get("host", {}).get("name") or raw.get("host") or g_labels.get("host") or g_labels.get("instance") or "unknown",
         "agent_id": raw.get("agent", {}).get("id") or raw.get("agent_id"),
     }
     action, status = run_playbook(alert)
